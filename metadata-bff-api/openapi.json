@@ -1,0 +1,687 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ICDA Metadata BFF API",
+    "description": "Backend-for-frontend for the ICDA document pipeline. Reads documents stored in the `icda.document` table, classifies them with OpenAI, and exposes the results for n8n workflows.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/app/health": {
+      "get": {
+        "tags": [
+          "/app"
+        ],
+        "summary": "Liveness check",
+        "description": "Return `{\"status\": \"ok\"}` when the API process is up. Does not touch the database.",
+        "operationId": "health_app_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/categories": {
+      "get": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "List stored documents",
+        "description": "List every row of `icda.document` (ordered by id) as `{name, type, file_hash}`.",
+        "operationId": "categories_app_kb_dashboard_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable"
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/documents": {
+      "get": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "List documents with their metadata",
+        "description": "List every row of `icda.document` (ordered by id) without `id`, `text_content`,\n`file_hash` and `processed_at`: `{name, type, processing_status, imgs_count,\nai_response, metadata_enrichment}`.",
+        "operationId": "documents_app_kb_dashboard_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable"
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/text": {
+      "post": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "Get a document's id and extracted text",
+        "description": "Return the `id` and `text_content` columns of the document named `name`.",
+        "operationId": "text_app_kb_dashboard_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "503": {
+            "description": "Database unreachable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/embeddings/{id}": {
+      "get": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "Get a document's Qdrant points",
+        "description": "Look up the document name for `id`, then scroll the `ICDA_RAG` collection in Qdrant for\nthe points whose `metadata.document_name` matches it (up to 100, payload only, no vectors).\nQdrant's response is returned unchanged.",
+        "operationId": "embeddings_app_kb_dashboard_embeddings__id__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "502": {
+            "description": "Qdrant call failed"
+          },
+          "503": {
+            "description": "Database unreachable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/sensitivity": {
+      "post": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "Get a document's saved sensitivity",
+        "description": "Return the `sensitivity` part of the `metadata_enrichment` saved by `/enrich`.\n\nReturns an empty object `{}` if the document does not exist or has not been\nenriched yet.",
+        "operationId": "sensitivity_app_kb_dashboard_sensitivity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrichRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SensitivityResponse"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    }
+                  ],
+                  "title": "Response Sensitivity App Kb Dashboard Sensitivity Post"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/doc-ingestion/enrich": {
+      "post": {
+        "tags": [
+          "/app/doc-ingestion"
+        ],
+        "summary": "Classify a document with OpenAI",
+        "description": "Read the document's `text_content` from the DB, classify it with OpenAI\n(sensitivity, keyword tags, department routing), save the result to\n`icda.document.metadata_enrichment` and return it.",
+        "operationId": "enrich_app_doc_ingestion_enrich_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrichRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrichment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "422": {
+            "description": "Document has no text_content"
+          },
+          "502": {
+            "description": "OpenAI / LangChain call failed"
+          },
+          "503": {
+            "description": "Database unreachable or OPENAI_API_KEY not configured"
+          }
+        }
+      }
+    },
+    "/app/doc-ingestion/cloud-entity-gen": {
+      "post": {
+        "tags": [
+          "/app/doc-ingestion"
+        ],
+        "summary": "Build the flat cloud-sheet row for a document",
+        "description": "Fetch the document's row from `icda.document` and flatten it into the DTO\nused for the ICDA_CLOUD_DB sheet.\n\n- `DOC_ID_IN_DB`, `FILENAME`, `FILETYPE`: the `id`, `name` and `type` columns.\n- `SUMMARY`, `CLASSIFICATION`, `SENTIMENT`: from the `ai_response` JSON.\n- `ACTION_ITEMS`: `ai_response.action_items`, joined into one string with \"/\" as the delimiter.\n- `DEPT_ROUTING`, `SENSITIVITY`: `metadata_enrichment.dept_routing.dept` and\n  `metadata_enrichment.sensitivity.level`.\n\nFields missing from the JSON columns (for example before `/enrich` has run)\nare returned as `null`.",
+        "operationId": "cloud_entity_gen_app_doc_ingestion_cloud_entity_gen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrichRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudEntity"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "503": {
+            "description": "Database unreachable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/kb-dashboard/kb-manage": {
+      "post": {
+        "tags": [
+          "/app/kb-dashboard"
+        ],
+        "summary": "Remove a document, or upload one or more documents",
+        "description": "Two operations, chosen by `action`.\n\n**remove** (JSON `{\"action\": \"remove\", \"id\": <doc_id>}`): deletes the file from the watched\nfolder and the `icda.document` row (its images cascade), and its Qdrant chunks. Only allowed\nwhen `processing_status` is `NOTIFIED` or ends with `_FAILED`.\n\n**add** (`multipart/form-data`, `action=add`, one or more `files` parts): saves each file to the\nwatched folder and inserts an `INITIATED` row with `name` = the file name. Returns one result per\nfile (`added`, or `skipped`/`failed` with a `detail`).",
+        "operationId": "kb_manage_app_kb_dashboard_kb_manage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "remove"
+                    ]
+                  },
+                  "id": {
+                    "type": "integer",
+                    "description": "icda.document id"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "action",
+                  "id"
+                ]
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "add"
+                    ]
+                  },
+                  "files": {
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "type": "array",
+                    "description": "One or more PDF, DOCX or TXT files"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "action",
+                  "files"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Document not found (remove)"
+          },
+          "409": {
+            "description": "Document is still being processed (remove)"
+          },
+          "503": {
+            "description": "Database unreachable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CloudEntity": {
+        "properties": {
+          "DOC_ID_IN_DB": {
+            "type": "integer",
+            "title": "Doc Id In Db"
+          },
+          "FILENAME": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "FILETYPE": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filetype"
+          },
+          "SUMMARY": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "CLASSIFICATION": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "SENTIMENT": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentiment"
+          },
+          "DEPT_ROUTING": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dept Routing"
+          },
+          "SENSITIVITY": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity"
+          },
+          "ACTION_ITEMS": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "DOC_ID_IN_DB",
+          "FILENAME"
+        ],
+        "title": "CloudEntity",
+        "description": "Flat row used to populate the ICDA_CLOUD_DB sheet. Missing values are null."
+      },
+      "DeptRouting": {
+        "properties": {
+          "dept": {
+            "type": "string",
+            "enum": [
+              "Financial Accounting",
+              "Accounts Payable",
+              "Accounts Receivable",
+              "Financial Planning & Analysis",
+              "Treasury",
+              "Tax Management",
+              "Financial Controlling",
+              "Payroll",
+              "Financial Reporting"
+            ],
+            "title": "Dept"
+          },
+          "confidence_score": {
+            "type": "number",
+            "title": "Confidence Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dept",
+          "confidence_score"
+        ],
+        "title": "DeptRouting"
+      },
+      "EnrichRequest": {
+        "properties": {
+          "document_name": {
+            "type": "string",
+            "title": "Document Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_name"
+        ],
+        "title": "EnrichRequest"
+      },
+      "Enrichment": {
+        "properties": {
+          "sensitivity": {
+            "$ref": "#/components/schemas/Sensitivity"
+          },
+          "keyword_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keyword Tags"
+          },
+          "dept_routing": {
+            "$ref": "#/components/schemas/DeptRouting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sensitivity",
+          "keyword_tags",
+          "dept_routing"
+        ],
+        "title": "Enrichment"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Sensitivity": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "public",
+              "internal",
+              "confidential"
+            ],
+            "title": "Level"
+          },
+          "confidence_score": {
+            "type": "number",
+            "title": "Confidence Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "confidence_score"
+        ],
+        "title": "Sensitivity"
+      },
+      "SensitivityResponse": {
+        "properties": {
+          "sensitivity": {
+            "$ref": "#/components/schemas/Sensitivity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sensitivity"
+        ],
+        "title": "SensitivityResponse"
+      },
+      "TextRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TextRequest"
+      },
+      "TextResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "text_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "TextResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

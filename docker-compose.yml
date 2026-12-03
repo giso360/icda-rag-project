@@ -1,0 +1,183 @@
+name: n8n-icda-bundled
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: icda-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: n8n
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: n8n_password
+      TZ: Europe/Athens
+    ports:
+      # host:container -> connect DBeaver to localhost:5432
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  
+  icda-db-init:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: n8n
+      PGUSER: n8n
+      PGPASSWORD: n8n_password
+    volumes:
+      - ./db/init/001_icda_schema.sql:/sql/001_icda_schema.sql:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/sql/001_icda_schema.sql"]
+
+  metadata-bff-api:
+    build:
+      context: ./metadata-bff-api
+    container_name: metadata-bff-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      icda-db-init:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: n8n
+      DB_USER: n8n
+      DB_PASSWORD: n8n_password
+      # Taken from the host environment or a .env file next to this compose file.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      QDRANT_URL: http://qdrant:6333
+    volumes:
+      # Watched folder, read-write: kb-manage saves uploaded files here and deletes removed ones.
+      - ./files/incoming_docs:/data/incoming_docs
+
+  # Knowledge base dashboard (React + Vite, served by nginx). UI: http://localhost:3000
+  # First drop: runs on built-in dummy data and does not call the other services yet.
+  kb-dashboard:
+    build:
+      context: ./kb-dashboard
+    container_name: kb-dashboard
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    volumes:
+      # Original documents, served read-only at /files/<name> for the "Open document" button.
+      - ./files/incoming_docs:/usr/share/nginx/files:ro
+
+  # Qdrant vector database. Web UI: http://localhost:6333/dashboard
+  # REST API on 6333, gRPC on 6334. From other containers (e.g. n8n) use http://qdrant:6333.
+  # No API key is configured, so keep these ports local.
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: icda-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # One-shot: creates the ICDA_RAG collection placeholder if it does not exist yet.
+  # Runs on every startup and is a no-op once the collection exists.
+  # Collection definition: ./qdrant/init/ICDA_RAG.json
+  qdrant-init:
+    image: curlimages/curl:latest
+    restart: "no"
+    depends_on:
+      - qdrant
+    volumes:
+      - ./qdrant/init/ICDA_RAG.json:/init/ICDA_RAG.json:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until curl -sf http://qdrant:6333/readyz >/dev/null; do echo "waiting for qdrant..."; sleep 1; done
+        code=$$(curl -s -o /dev/null -w '%{http_code}' http://qdrant:6333/collections/ICDA_RAG)
+        if [ "$$code" = "200" ]; then
+          echo "collection ICDA_RAG already exists"
+        else
+          curl -sf -X PUT http://qdrant:6333/collections/ICDA_RAG -H 'Content-Type: application/json' --data @/init/ICDA_RAG.json
+          echo
+          echo "collection ICDA_RAG created"
+        fi
+
+  n8n:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: n8n-icda
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      icda-db-init:
+        condition: service_completed_successfully
+    ports:
+      - "5678:5678"
+    environment:
+      # --- Database ---
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: n8n_password
+
+      # --- n8n basics ---
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      GENERIC_TIMEZONE: Europe/Athens
+      TZ: Europe/Athens
+
+      # IMPORTANT: if you already created credentials with an earlier key,
+      # keep that exact key here. Changing it makes saved credentials unreadable.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-replace-with-a-long-random-secret}
+
+      # --- Credentials created at startup by scripts/n8n-credentials.js (values come from .env) ---
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      # Recipient of the Gmail_ICDA_Notification node (read in the workflow as $env.NOTIFICATION_EMAIL).
+      # n8n 2.x blocks $env in expressions by default; this enables it. It exposes ALL variables of this
+      # container (including the keys above) to workflow expressions and Code nodes, so keep this for local use.
+      NOTIFICATION_EMAIL: ${NOTIFICATION_EMAIL:-}
+      # URL of the ICDA_CLOUD_DB Google Sheet (read in the workflow as $env.ICDA_CLOUD_DB_URL)
+      ICDA_CLOUD_DB_URL: ${ICDA_CLOUD_DB_URL:-}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+
+      # --- File access: only this folder (the mounted one) may be read/written ---
+      N8N_RESTRICT_FILE_ACCESS_TO: /files
+      
+      NODES_EXCLUDE: "[]"
+
+      # Allow require('crypto') in Code nodes (SHA-256 file hashing)
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+
+      # --- Optional: re-enable Local File Trigger / Execute Command (disabled by default in n8n 2.x) ---
+      # NODES_EXCLUDE: "[]"
+      # --- Optional: helps the file watcher notice host-side changes on Docker Desktop ---
+      # CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      # n8n internal data (settings, etc.)
+      - n8n_data:/home/node/.n8n
+      # Host folder  ->  container folder (/files)
+      # Put documents in ./n8n-files/incoming_docs on your machine
+      - ./files:/files
+      
+
+volumes:
+  postgres_data:
+  n8n_data:
+  qdrant_data:

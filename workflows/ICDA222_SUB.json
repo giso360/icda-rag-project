@@ -1,0 +1,1796 @@
+{
+  "updatedAt": "2026-11-29T17:07:17.168Z",
+  "createdAt": "2026-11-21T23:42:55.768Z",
+  "id": "EJAXUYJG6bqsjA1n",
+  "name": "ICDA222_SUB",
+  "description": "Per-document processing for ICDA222: parse, image analysis, AI analysis, enrichment, Sheets sync, Gmail notification.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "d3906970-a004-4264-aba2-d912ef587135",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -448,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "executeOnce": false,
+        "command": "=/opt/venv/bin/python /opt/scripts/parse_file.py \"{{ $json.name }}\" {{ $json.type }}"
+      },
+      "id": "efd312e1-caff-46f2-8ead-13fc9773572f",
+      "name": "CallScript",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -192
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const parsed = JSON.parse($json.stdout);\n\nreturn {\n  json: parsed\n};"
+      },
+      "id": "5d706248-0ba6-437b-9330-d9a2ad351fad",
+      "name": "GetDocs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (\n    UPDATE icda.document\n    SET processing_status = 'TEXT_EXTRACTED',\n        imgs_count = $2::int,\n        text_content = $4::text\n    WHERE name = $1\n    RETURNING id, name\n),\nins AS (\n    INSERT INTO icda.image (doc_id, base64)\n    SELECT u.id, img.value\n    FROM upd u\n    CROSS JOIN LATERAL jsonb_array_elements_text($3::jsonb) AS img(value)\n    RETURNING id\n)\nSELECT u.id AS document_id,\n       u.name AS name,\n       (SELECT COUNT(*) FROM ins) AS images_inserted,\n       $3::jsonb AS images\nFROM upd u;",
+        "options": {
+          "queryReplacement": "={{ [$json.doc.fileName, $json.doc.images.count, JSON.stringify($json.doc.images.base64), $json.doc.text] }}"
+        }
+      },
+      "id": "30cfef04-1d0d-43cd-9aec-b5b390ebe974",
+      "name": "Update_Document",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        160,
+        -208
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "404de48e-4781-4aea-b25b-59eb3c9aa927",
+              "leftValue": "={{ $('GetDocs').item.json.doc.images.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a7167c24-a9fd-4c6e-9ae0-ebfa53ec238c",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        352,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "images",
+        "include": "allOtherFields",
+        "options": {}
+      },
+      "id": "bd323bde-211d-4584-8186-f5cf24bb4e92",
+      "name": "Split Out",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        496,
+        -912
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  contents: [\n    {\n      role: \"user\",\n      parts: [\n        {\n          text: \"Analyze this image. Describe its contents, extract any visible text, and explain any diagrams, charts, or tables.\"\n        },\n        {\n          inline_data: {\n            mime_type: \"image/png\",\n            data: $json.images\n          }\n        }\n      ]\n    }\n  ]\n} }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 20000
+            }
+          },
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "id": "2a42a781-5cad-4356-bdea-669759cc5095",
+      "name": "GetImageDesc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -912
+      ],
+      "retryOnFail": false,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tU35AJrcXjJiShpI",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH u AS (\n    UPDATE icda.image\n    SET image_understanding = $3\n    WHERE doc_id = $1::int\n      AND base64 = $2\n    RETURNING id\n)\nUPDATE icda.document\nSET processing_status = CASE\n        WHEN processing_status = 'IMG_UNDERSTANDING_FAILED' THEN processing_status\n        ELSE 'IMG_UNDERSTANDING_SUCCESS'\n    END\nWHERE id = $1::int\nRETURNING id, name, processing_status, (SELECT COUNT(*) FROM u) AS images_updated;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$('Split Out').item.json.document_id, $('Split Out').item.json.images, $json.candidates[0].content.parts.filter(p => p.text).map(p => p.text).join('\\n')] }}"
+        }
+      },
+      "id": "7c7c0a07-c1b1-4fb6-951e-78b2f8960179",
+      "name": "Save_Image_Understanding",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1088,
+        -928
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'IMG_UNDERSTANDING_FAILED'\nWHERE id = $1::int\nRETURNING id, processing_status;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$('Split Out').item.json.document_id] }}"
+        }
+      },
+      "id": "dabe55f8-bb5f-4a5e-af67-ee5145a97373",
+      "name": "Mark_Img_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1360,
+        -336
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a3fcaf31-86c4-4ca5-8390-834a23139276",
+      "name": "Merge_Paths",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1776,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One output item per document (dedupes the per-image items), carrying its text.\nconst texts = {};\nfor (const i of $('GetDocs').all()) {\n  texts[i.json.doc.fileName] = i.json.doc.text;\n}\n\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const name = item.json.name;\n  if (!name || seen.has(name)) continue;\n  seen.add(name);\n  out.push({ json: { name, text: texts[name] ?? '' } });\n}\nreturn out;"
+      },
+      "id": "7e9c1b44-f85a-4b5b-9710-de73fc28d9f9",
+      "name": "Prepare_Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  contents: [\n    {\n      parts: [\n        {\n          text: 'You are a document intelligence assistant. Analyze the following document text and return ONLY a valid JSON object with these exact fields:\\n\\n{\\n    \"summary\": \"2-3 sentence summary of the document\",\\n    \"classification\": \"one of: [invoice, report, contract, ticket, article, other]\",\\n    \"sentiment\": \"one of: [positive, neutral, negative]\",\\n    \"entities\": {\\n        \"people\": [\"list of person names\"],\\n        \"organizations\": [\"list of org names\"],\\n        \"dates\": [\"list of dates mentioned\"],\\n        \"amounts\": [\"list of monetary amounts\"]\\n    },\\n    \"action_items\": [\"list of recommended actions\"],\\n    \"confidence_score\": 0.0,\\n    \"to\": 1.0\\n}\\n\\nDocument text is: ' + $json.text\n        }\n      ]\n    }\n  ],\n  generationConfig: {\n    temperature: 0.2,\n    responseMimeType: 'application/json'\n  }\n} }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 20000
+            }
+          }
+        }
+      },
+      "id": "135dda1d-2c9a-4a8d-b810-8321d4c130cc",
+      "name": "AI_Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2192,
+        -208
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tU35AJrcXjJiShpI",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET ai_response = $2::jsonb,\n    processing_status = 'AI_ANALYSIS_DONE'\nWHERE name = $1\nRETURNING id, name;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$('Prepare_Analysis').item.json.name, $json.candidates[0].content.parts.filter(p => p.text).map(p => p.text).join('')] }}"
+        }
+      },
+      "id": "986e9907-5c7a-4600-b8d6-1ccdf01c0c75",
+      "name": "Save_AI_Response",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2912,
+        -224
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://metadata-bff-api:8000/app/doc-ingestion/enrich",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { document_name: $json.name } }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "6fa30c24-d6fa-4e0b-923f-3a86258c6bec",
+      "name": "Enrich_Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3152,
+        -224
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://metadata-bff-api:8000/app/doc-ingestion/cloud-entity-gen",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { document_name: $('Save_AI_Response').item.json.name } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "9a2d7775-81c2-449f-a41c-2060f3619890",
+      "name": "Prepare_Cloud_Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3648,
+        -240
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1000001-0000-4000-8000-000000000001",
+              "name": "DOC_UUID",
+              "type": "string",
+              "value": "={{ 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }) }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000002",
+              "name": "DOC_ID_IN_DB",
+              "type": "number",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.DOC_ID_IN_DB }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000003",
+              "name": "FILENAME",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.FILENAME }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000004",
+              "name": "FILETYPE",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.FILETYPE }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000005",
+              "name": "SUMMARY",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.SUMMARY }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000006",
+              "name": "CLASSIFICATION",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.CLASSIFICATION }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000010",
+              "name": "SENTIMENT",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.SENTIMENT }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000007",
+              "name": "DEPT_ROUTING",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.DEPT_ROUTING }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000008",
+              "name": "SENSITIVITY",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.SENSITIVITY }}"
+            },
+            {
+              "id": "a1000001-0000-4000-8000-000000000009",
+              "name": "ACTION_ITEMS",
+              "type": "string",
+              "value": "={{ $('Prepare_Cloud_Data').item.json.ACTION_ITEMS }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0fb74954-cc01-47ea-9642-4395b6d10e08",
+      "name": "Map_Cloud_Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4016,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.ICDA_CLOUD_DB_URL }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ICDA_DB",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "DOC_UUID": "={{ $json.DOC_UUID }}",
+            "DOC_ID_IN_DB": "={{ $json.DOC_ID_IN_DB }}",
+            "FILENAME": "={{ $json.FILENAME }}",
+            "FILETYPE": "={{ $json.FILETYPE }}",
+            "SUMMARY": "={{ $json.SUMMARY }}",
+            "CLASSIFICATION": "={{ $json.CLASSIFICATION }}",
+            "DEPT_ROUTING": "FINANCIAL",
+            "ROUTING_DEPT": "={{ $json.DEPT_ROUTING }}",
+            "SENSITIVITY": "={{ $json.SENSITIVITY }}",
+            "ACTION_ITEMS": "={{ $json.ACTION_ITEMS }}",
+            "SENTIMENT": "={{ $json.SENTIMENT }}",
+            "TIMESTAMP": "={{ $now }}"
+          },
+          "matchingColumns": [
+            "DOC_UUID"
+          ],
+          "schema": [
+            {
+              "id": "DOC_UUID",
+              "displayName": "DOC_UUID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DOC_ID_IN_DB",
+              "displayName": "DOC_ID_IN_DB",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "FILENAME",
+              "displayName": "FILENAME",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "FILETYPE",
+              "displayName": "FILETYPE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SUMMARY",
+              "displayName": "SUMMARY",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CLASSIFICATION",
+              "displayName": "CLASSIFICATION",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DEPT_ROUTING",
+              "displayName": "DEPT_ROUTING",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SENTIMENT",
+              "displayName": "SENTIMENT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ROUTING_DEPT",
+              "displayName": "ROUTING_DEPT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SENSITIVITY",
+              "displayName": "SENSITIVITY",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ACTION_ITEMS",
+              "displayName": "ACTION_ITEMS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "TIMESTAMP",
+              "displayName": "TIMESTAMP",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ac6b212b-0972-4d54-b1e4-1c9b51b10afc",
+      "name": "Append_To_ICDA_CLOUD_DB",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4208,
+        -256
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Fxk3SMn7aFzvkfuO",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.NOTIFICATION_EMAIL }}",
+        "subject": "=ICDA system notification:  [{{ $('Map_Cloud_Data').item.json.CLASSIFICATION }}] New document processed: {{ $('Map_Cloud_Data').item.json.FILENAME }}",
+        "message": "=<h2>Document Processed</h2>\n<p><b>File:</b> {{ $('Map_Cloud_Data').item.json.FILENAME }}</p>\n<p><b>Classification:</b> {{ $('Map_Cloud_Data').item.json.CLASSIFICATION }}</p>\n<p><b>Sentiment:</b> {{ $('Map_Cloud_Data').item.json.SENTIMENT }}</p>\n<p><b>Department:</b> FINANCIAL</p>\n<p><b>Sensitivity:</b> {{ $('Map_Cloud_Data').item.json.SENSITIVITY }}</p>\n<p><b>Routing tag:</b> {{ $('Map_Cloud_Data').item.json.DEPT_ROUTING }}</p>\n<h3>Summary</h3>\n<p>{{ $('Map_Cloud_Data').item.json.SUMMARY }}</p>\n<h3>Action items</h3>\n<ul>\n{{ String($('Map_Cloud_Data').item.json.ACTION_ITEMS ?? '').split('/').map(s => s.trim()).filter(s => s).map(s => '<li>' + s + '</li>').join('\\n') }}\n</ul>\n<hr>\n<p><i>Sent automatically by n8n + Gemini 3 Document Analyst</i></p>",
+        "options": {}
+      },
+      "id": "21760c1f-f58c-46a1-8339-b8f213ac7cce",
+      "name": "Gmail_ICDA_Notification",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4640,
+        -272
+      ],
+      "webhookId": "9be25130-8598-40a8-b5d4-140e91089828",
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0I618sKsPwXia7Gh",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'PARSE_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Execute Workflow Trigger').item.json.name] }}"
+        }
+      },
+      "id": "b050eece-b305-4738-8a32-4c0357a39e9e",
+      "name": "Mark_Parse_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        -32,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'AI_ANALYSIS_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Prepare_Analysis').item.json.name] }}"
+        }
+      },
+      "id": "4bb231b7-db64-4f54-b87e-65746b67c173",
+      "name": "AI_Analysis_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3520,
+        256
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'ENRICHED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "c5e95ef3-bc60-4927-ad9a-2ad35d0f3030",
+      "name": "Enrich_Metadata_Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3456,
+        -240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'ENRICHMENT_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "39f07c09-e8dc-444c-9d21-bb582ed4c91d",
+      "name": "Enrich_Metadata_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3360,
+        -64
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'CLOUD_DATA_READY'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "5da4842d-efeb-4860-b67c-1063f43c3b28",
+      "name": "Prepare_Cloud_Data_Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3840,
+        -256
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'CLOUD_DATA_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "eed8557d-2bc4-4f1d-9fd8-79f49825a601",
+      "name": "Prepare_Cloud_Data_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3840,
+        -48
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'CLOUD_SYNCED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "123305ee-c546-451c-affb-d9350684e951",
+      "name": "Append_To_ICDA_CLOUD_DB_Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4432,
+        -272
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'CLOUD_SYNC_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "f8f39a40-474d-4ac9-a65f-60d1b3955491",
+      "name": "Append_To_ICDA_CLOUD_DB_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4432,
+        -48
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'NOTIFIED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "76ec8120-090f-442c-ac1e-a09bd147c910",
+      "name": "Gmail_ICDA_Notification_Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4864,
+        -288
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE icda.document\nSET processing_status = 'NOTIFICATION_FAILED'\nWHERE name = $1\nRETURNING id, name, processing_status;",
+        "options": {
+          "queryReplacement": "={{ [$('Save_AI_Response').item.json.name] }}"
+        }
+      },
+      "id": "bf314794-cf77-4926-887e-9fb7d3cd8cb2",
+      "name": "Gmail_ICDA_Notification_Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4864,
+        -64
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mh371FXabKXRSxxk",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ICDA_RAG"
+        },
+        "options": {}
+      },
+      "id": "17bf2dc6-c55e-4d61-a00b-23170cb2448c",
+      "name": "Qdrant_Insert_Document",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        5088,
+        -288
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "qdrantApi": {
+          "id": "YZIHN5XV7qCdDKK1",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('Prepare_Analysis').first().json.text }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "document_name",
+                "value": "={{ $('Prepare_Analysis').first().json.name }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "702e56d0-fa88-4048-bd55-8ce932beb900",
+      "name": "Document_Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        5312,
+        -96
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f4088111-9d63-455c-8259-1c938dff9935",
+      "name": "Embeddings_Gemini",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        5088,
+        -96
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "TA5c09thiITLE4Jw",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Exponential backoff: 20s, 40s, 80s (base 20s keeps retries >= 20s apart => <= 3 requests/min). Max 3 retries.\nlet prev = 0;\ntry { prev = $('Backoff_Wait').item.json.attempt || 0; } catch (e) {}\nconst attempt = prev + 1;\nconst src = $('Split Out').item.json;\nreturn { json: { ...src, attempt, delaySeconds: 20 * Math.pow(2, attempt - 1), lastError: $json.error?.message || $json.error || 'unknown' } };"
+      },
+      "id": "c935e3c1-089e-46c6-88c3-ddb12d158b59",
+      "name": "Backoff_Calc",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0003-4a5b-8c9d-000000000003",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a793c05-430e-47b1-91a9-a118009360ec",
+      "name": "Retries_Left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.delaySeconds }}"
+      },
+      "id": "e4437372-8e02-4e45-a0f6-609370edd1ad",
+      "name": "Backoff_Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        -368
+      ],
+      "webhookId": "10195f18-8d4a-4efa-b2de-a2c7160f5ece"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Exponential backoff: 20s, 40s, 80s (base 20s keeps retries >= 20s apart => <= 3 requests/min). Max 3 retries.\nlet prev = 0;\ntry { prev = $('AI_Backoff_Wait').item.json.attempt || 0; } catch (e) {}\nconst attempt = prev + 1;\nconst src = $('Prepare_Analysis').item.json;\nreturn { json: { ...src, attempt, delaySeconds: 20 * Math.pow(2, attempt - 1), lastError: $json.error?.message || $json.error || 'unknown' } };"
+      },
+      "id": "9938bfb0-2678-4bf8-a813-1c4937cd6556",
+      "name": "AI_Backoff_Calc",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0013-4a5b-8c9d-000000000013",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c40ed7c6-e6bc-4ac7-ba75-725922a437bb",
+      "name": "AI_Retries_Left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.delaySeconds }}"
+      },
+      "id": "43db757a-4097-4dd1-b18d-71fcaed433e9",
+      "name": "AI_Backoff_Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2816,
+        400
+      ],
+      "webhookId": "abd067a7-c513-4c17-8455-5b0488d3fb4a"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  contents: [\n    {\n      role: \"user\",\n      parts: [\n        {\n          text: \"Analyze this image. Describe its contents, extract any visible text, and explain any diagrams, charts, or tables.\"\n        },\n        {\n          inline_data: {\n            mime_type: \"image/png\",\n            data: $json.images\n          }\n        }\n      ]\n    }\n  ]\n} }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "bc2a7ec9-2fdd-48f2-b7a2-f17cd06b0607",
+      "name": "Gemini_Fallback_ImageDesc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1232,
+        -560
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tU35AJrcXjJiShpI",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  contents: [\n    {\n      parts: [\n        {\n          text: 'You are a document intelligence assistant. Analyze the following document text and return ONLY a valid JSON object with these exact fields:\\n\\n{\\n    \"summary\": \"2-3 sentence summary of the document\",\\n    \"classification\": \"one of: [invoice, report, contract, ticket, article, other]\",\\n    \"sentiment\": \"one of: [positive, neutral, negative]\",\\n    \"entities\": {\\n        \"people\": [\"list of person names\"],\\n        \"organizations\": [\"list of org names\"],\\n        \"dates\": [\"list of dates mentioned\"],\\n        \"amounts\": [\"list of monetary amounts\"]\\n    },\\n    \"action_items\": [\"list of recommended actions\"],\\n    \"confidence_score\": 0.0,\\n    \"to\": 1.0\\n}\\n\\nDocument text is: ' + $json.text\n        }\n      ]\n    }\n  ],\n  generationConfig: {\n    temperature: 0.2,\n    responseMimeType: 'application/json'\n  }\n} }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "8f404b0c-d88e-4bd2-8189-af91baf42bba",
+      "name": "Gemini_Fallback_Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3040,
+        128
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tU35AJrcXjJiShpI",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "CallScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CallScript": {
+      "main": [
+        [
+          {
+            "node": "GetDocs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark_Parse_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetDocs": {
+      "main": [
+        [
+          {
+            "node": "Update_Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update_Document": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge_Paths",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "GetImageDesc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetImageDesc": {
+      "main": [
+        [
+          {
+            "node": "Save_Image_Understanding",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Backoff_Calc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save_Image_Understanding": {
+      "main": [
+        [
+          {
+            "node": "Merge_Paths",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_Paths": {
+      "main": [
+        [
+          {
+            "node": "Prepare_Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare_Analysis": {
+      "main": [
+        [
+          {
+            "node": "AI_Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI_Analysis": {
+      "main": [
+        [
+          {
+            "node": "Save_AI_Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI_Backoff_Calc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save_AI_Response": {
+      "main": [
+        [
+          {
+            "node": "Enrich_Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare_Cloud_Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare_Cloud_Data_Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare_Cloud_Data_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map_Cloud_Data": {
+      "main": [
+        [
+          {
+            "node": "Append_To_ICDA_CLOUD_DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich_Metadata": {
+      "main": [
+        [
+          {
+            "node": "Enrich_Metadata_Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enrich_Metadata_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich_Metadata_Status": {
+      "main": [
+        [
+          {
+            "node": "Prepare_Cloud_Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append_To_ICDA_CLOUD_DB": {
+      "main": [
+        [
+          {
+            "node": "Append_To_ICDA_CLOUD_DB_Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append_To_ICDA_CLOUD_DB_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append_To_ICDA_CLOUD_DB_Status": {
+      "main": [
+        [
+          {
+            "node": "Gmail_ICDA_Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail_ICDA_Notification": {
+      "main": [
+        [
+          {
+            "node": "Gmail_ICDA_Notification_Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail_ICDA_Notification_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare_Cloud_Data_Status": {
+      "main": [
+        [
+          {
+            "node": "Map_Cloud_Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail_ICDA_Notification_Status": {
+      "main": [
+        [
+          {
+            "node": "Qdrant_Insert_Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document_Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant_Insert_Document",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings_Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant_Insert_Document",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backoff_Calc": {
+      "main": [
+        [
+          {
+            "node": "Retries_Left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retries_Left?": {
+      "main": [
+        [
+          {
+            "node": "Backoff_Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini_Fallback_ImageDesc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backoff_Wait": {
+      "main": [
+        [
+          {
+            "node": "GetImageDesc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI_Backoff_Calc": {
+      "main": [
+        [
+          {
+            "node": "AI_Retries_Left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI_Retries_Left?": {
+      "main": [
+        [
+          {
+            "node": "AI_Backoff_Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini_Fallback_Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI_Backoff_Wait": {
+      "main": [
+        [
+          {
+            "node": "AI_Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini_Fallback_ImageDesc": {
+      "main": [
+        [
+          {
+            "node": "Save_Image_Understanding",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark_Img_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini_Fallback_Analysis": {
+      "main": [
+        [
+          {
+            "node": "Save_AI_Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI_Analysis_Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {
+    "GetImageDesc": [
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "The image displays two side-by-side bar charts comparing financial performance for \"Q2 2025\" and \"Q2 2026\" under the main title **\"Revenue and Gross Margin\"**.\n\n### **1. Revenue Chart (Left)**\n*   **Title:** Revenue\n*   **Y-Axis:** Measured in \"USD millions,\" with a scale from 0 to 60.\n*   **X-Axis:** Compares \"Q2 2025\" and \"Q2 2026\".\n*   **Data Points:**\n    *   **Q2 2025:** $41.7M (represented by a light gray-blue bar).\n    *   **Q2 2026:** $48.2M (represented by a bright blue bar).\n*   **Analysis:** Revenue has increased by **$6.5 million** year-over-year, showing steady growth in total sales.\n\n### **2. Gross Margin Chart (Right)**\n*   **Title:** Gross margin\n*   **Y-Axis:** Measured as a percentage (\"%\"), with a scale from 0 to 40.\n*   **X-Axis:** Compares \"Q2 2025\" and \"Q2 2026\".\n*   **Data Points:**\n    *   **Q2 2025:** 36.1% (represented by a light gray-blue bar).\n    *   **Q2 2026:** 38.4% (represented by a bright blue bar).\n*   **Analysis:** The gross margin has improved by **2.3 percentage points**. This indicates that the company is not only earning more revenue but is also becoming more efficient and profitable on its sales.\n\n### **Summary of Extracted Text**\n*   **Main Title:** Revenue and Gross Margin\n*   **Left Chart Text:** Revenue, USD millions, $41.7M, $48.2M, Q2 2025, Q2 2026.\n*   **Right Chart Text:** Gross margin, %, 36.1%, 38.4%, Q2 2025, Q2 2026.",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 1084,
+            "candidatesTokenCount": 492,
+            "totalTokenCount": 2231,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 24
+              },
+              {
+                "modality": "IMAGE",
+                "tokenCount": 1060
+              }
+            ],
+            "thoughtsTokenCount": 655,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "po_5aqf2DuSIvdIPyNOPmQw"
+        }
+      },
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "This image displays two side-by-side bar charts comparing financial performance and sales mix between the second quarters (Q2) of 2025 and 2026. The overall title of the image is **\"Operating Profit and Online Share of Sales\"**.\n\n### Left Chart: Operating profit\n*   **Metric:** Operating profit in millions of US dollars (USD millions).\n*   **X-axis:** Compares **Q2 2025** and **Q2 2026**.\n*   **Data:**\n    *   **Q2 2025:** $4.4M (indicated by a grey bar).\n    *   **Q2 2026:** $6.1M (indicated by a blue bar).\n*   **Analysis:** There is a significant growth in operating profit, increasing by $1.7 million (approximately 38.6%) year-over-year.\n\n### Right Chart: Online share of sales\n*   **Metric:** Percentage of total sales made online (%).\n*   **X-axis:** Compares **Q2 2025** and **Q2 2026**.\n*   **Data:**\n    *   **Q2 2025:** 24% (indicated by a grey bar).\n    *   **Q2 2026:** 31% (indicated by a blue bar).\n*   **Analysis:** The portion of sales coming from online channels grew by 7 percentage points over the one-year period.\n\n### Overall Conclusion\nThe charts together suggest a positive correlation between the growth of the company's online sales presence and its overall operating profit. As the online share of sales grew from 24% to 31%, the operating profit also rose substantially from $4.4M to $6.1M.",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 1084,
+            "candidatesTokenCount": 399,
+            "totalTokenCount": 2060,
+            "promptTokensDetails": [
+              {
+                "modality": "IMAGE",
+                "tokenCount": 1060
+              },
+              {
+                "modality": "TEXT",
+                "tokenCount": 24
+              }
+            ],
+            "thoughtsTokenCount": 577,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "po_5aqixF5S-vdIPxc61MA"
+        }
+      }
+    ],
+    "AI_Analysis": [
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\n    \"summary\": \"Northwind Retail Group reported strong Q2 2026 financial results, with revenue increasing 15.6% to USD 48.2M and operating profit rising 38.6%. Growth was primarily driven by online sales and geographic expansion, leading management to raise full-year guidance and approve a dividend payment.\",\n    \"classification\": \"report\",\n    \"sentiment\": \"positive\",\n    \"entities\": {\n        \"people\": [\n            \"Ruth Amir\"\n        ],\n        \"organizations\": [\n            \"Northwind Retail Group\",\n            \"Investor Relations\"\n        ],\n        \"dates\": [\n            \"5 August 2026\",\n            \"Q2 2026\",\n            \"Q2 2025\",\n            \"15 September 2026\"\n        ],\n        \"amounts\": [\n            \"USD 48.2M\",\n            \"USD 41.7M\",\n            \"USD 6.1M\",\n            \"USD 4.4M\",\n            \"USD 190-195M\",\n            \"USD 0.12\"\n        ]\n    },\n    \"action_items\": [\n        \"Pay approved dividend of USD 0.12 per share on 15 September 2026\",\n        \"Update financial models to reflect the raised full-year revenue guidance of USD 190-195M\",\n        \"Continue monitoring the growth of the online sales channel which now represents 31% of sales\"\n    ],\n    \"confidence_score\": 0.98\n}",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 500,
+            "candidatesTokenCount": 367,
+            "totalTokenCount": 1546,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 500
+              }
+            ],
+            "thoughtsTokenCount": 679,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "vTr8aqi4Jtji7M8P18mzuQc"
+        }
+      },
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\n    \"summary\": \"This document is a 2027 marketing budget proposal submitted by Gal Shamir to the Finance Committee, requesting a total of USD 2.35M. The proposal emphasizes a 24% increase in funding primarily for digital advertising, citing its superior cost-efficiency compared to events.\",\n    \"classification\": \"report\",\n    \"sentiment\": \"neutral\",\n    \"entities\": {\n        \"people\": [\n            \"Gal Shamir\"\n        ],\n        \"organizations\": [\n            \"Finance Committee\"\n        ],\n        \"dates\": [\n            \"20 September 2026\",\n            \"15 October 2026\",\n            \"2027\",\n            \"2026\"\n        ],\n        \"amounts\": [\n            \"USD 1.2M\",\n            \"USD 1.6M\",\n            \"USD 0.4M\",\n            \"USD 0.3M\",\n            \"USD 0.45M\",\n            \"USD 1.9M\",\n            \"USD 2.35M\",\n            \"USD 18\",\n            \"USD 41\"\n        ]\n    },\n    \"action_items\": [\n        \"Finance Committee to review the 2027 budget proposal\",\n        \"Provide a decision on the requested USD 2.35M by 15 October 2026\",\n        \"Consider the proposed prioritization of digital channels over events if budget cuts are necessary\"\n    ],\n    \"confidence_score\": 0.98\n}",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 428,
+            "candidatesTokenCount": 355,
+            "totalTokenCount": 1763,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 428
+              }
+            ],
+            "thoughtsTokenCount": 980,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "vTr8as7hGKPCnsEPhsyMuA4"
+        }
+      },
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\n  \"summary\": \"Jonathan Levin submitted an expense report for a business trip to Berlin totaling EUR 1,285.50. An exception is requested for a client dinner that exceeded the policy limit because it resulted in closing a EUR 120,000 deal with Lumen GmbH.\",\n  \"classification\": \"report\",\n  \"sentiment\": \"neutral\",\n  \"entities\": {\n    \"people\": [\n      \"Jonathan Levin\",\n      \"Hila Gold\"\n    ],\n    \"organizations\": [\n      \"Lumen GmbH\"\n    ],\n    \"dates\": [\n      \"1-15 September 2026\",\n      \"03 Sep 2026\",\n      \"03-06 Sep 2026\",\n      \"05 Sep 2026\"\n    ],\n    \"amounts\": [\n      \"EUR 389.00\",\n      \"EUR 612.00\",\n      \"EUR 284.50\",\n      \"EUR 1,285.50\",\n      \"EUR 60\",\n      \"EUR 11.13\",\n      \"EUR 120,000\"\n    ]\n  },\n  \"action_items\": [\n    \"Review and approve the expense report\",\n    \"Evaluate the exception request for the client dinner overage\",\n    \"Verify the closure of the EUR 120,000 deal with Lumen GmbH\"\n  ],\n  \"confidence_score\": 0.98,\n  \"to\": 1.0\n}",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 367,
+            "candidatesTokenCount": 361,
+            "totalTokenCount": 2973,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 367
+              }
+            ],
+            "thoughtsTokenCount": 2245,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "vTr8asX0IIDinsEPw-7MsAI"
+        }
+      },
+      {
+        "json": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\n    \"summary\": \"Northwind Retail Group reported strong Q2 2026 financial results, with revenue increasing 15.6% to USD 48.2M driven by online sales and geographic expansion. Due to positive performance, management raised full-year revenue guidance and the board approved a dividend payment scheduled for September.\",\n    \"classification\": \"report\",\n    \"sentiment\": \"positive\",\n    \"entities\": {\n        \"people\": [\n            \"Ruth Amir\"\n        ],\n        \"organizations\": [\n            \"Northwind Retail Group\",\n            \"Investor Relations\"\n        ],\n        \"dates\": [\n            \"Q2 2026\",\n            \"5 August 2026\",\n            \"Q2 2025\",\n            \"15 September 2026\"\n        ],\n        \"amounts\": [\n            \"USD 48.2M\",\n            \"USD 41.7M\",\n            \"USD 6.1M\",\n            \"USD 4.4M\",\n            \"USD 190-195M\",\n            \"USD 0.12\"\n        ]\n    },\n    \"action_items\": [\n        \"Process dividend payment of USD 0.12 per share on 15 September 2026\",\n        \"Update financial models to reflect raised full-year revenue guidance of USD 190-195M\",\n        \"Continue monitoring the performance of the new online store and expansion cities\"\n    ],\n    \"confidence_score\": 0.98\n}",
+                    "thoughtSignature": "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"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 481,
+            "candidatesTokenCount": 356,
+            "totalTokenCount": 1461,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 481
+              }
+            ],
+            "thoughtsTokenCount": 624,
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3-flash-preview",
+          "responseId": "vTr8atTtEqic3boPkP-AgQQ"
+        }
+      }
+    ]
+  },
+  "versionId": "d4516ee3-90f7-4f2a-ab19-079ada92f40e",
+  "activeVersionId": "d4516ee3-90f7-4f2a-ab19-079ada92f40e",
+  "versionCounter": 151,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-03T21:12:23.405Z",
+      "createdAt": "2026-12-03T21:12:23.405Z",
+      "role": "workflow:owner",
+      "workflowId": "EJAXUYJG6bqsjA1n",
+      "projectId": "ytixatgzDkKXFZ8i",
+      "project": {
+        "updatedAt": "2026-12-03T21:12:52.408Z",
+        "createdAt": "2026-12-03T21:12:10.181Z",
+        "id": "ytixatgzDkKXFZ8i",
+        "name": "george george.skoufias@gmail.com <george.skoufias@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "d99eb61a-aef0-49be-836e-1ca70bb45d70"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "Fallback: Gemini 3.1 Flash-Lite instead of OpenAI",
+    "description": "Updated nodes: Save_Image_Understanding, Save_AI_Response, Gemini_Fallback_ImageDesc, Gemini_Fallback_Analysis\nConnections: 6 added, 6 removed"
+  }
+}

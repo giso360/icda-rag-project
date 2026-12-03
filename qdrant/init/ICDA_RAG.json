@@ -1,0 +1,15 @@
+{
+  "vectors": {
+    "": {
+      "size": 3072,
+      "distance": "Cosine",
+      "on_disk": false,
+      "hnsw_config": {
+        "m": 24,
+        "payload_m": 24,
+        "ef_construct": 256
+      },
+      "datatype": "float32"
+    }
+  }
+}

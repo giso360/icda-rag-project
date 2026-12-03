@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICDA: project overview</title>
+<style>
+  :root{--bg:#0f1119;--panel:#171a26;--panel2:#1e2232;--line:#2a2f45;--txt:#e8eaf2;--mut:#98a0b8;
+        --acc:#7c6cff;--ok:#2fbf80;--bad:#f0566a;--warn:#f2a93b;--blue:#5aa2ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.55 system-ui,Segoe UI,Roboto,sans-serif}
+  a{color:#a99fff}
+  header{padding:28px 32px 8px}
+  header h1{margin:0;font-size:28px}
+  header p{margin:6px 0 0;color:var(--mut);max-width:70ch}
+  nav{position:sticky;top:0;z-index:5;background:rgba(15,17,25,.92);backdrop-filter:blur(6px);
+      border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px 24px;flex-wrap:wrap}
+  nav button{background:none;border:0;color:var(--mut);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
+  nav button:hover{color:var(--txt);background:var(--panel)}
+  nav button.on{color:#fff;background:var(--acc)}
+  main{max-width:1180px;margin:0 auto;padding:24px 32px 80px}
+  section{display:none}
+  section.on{display:block}
+  h2{margin:8px 0 4px;font-size:22px}
+  .lead{color:var(--mut);margin:0 0 18px;max-width:75ch}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .row{display:grid;gap:16px}
+  .two{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  @media(max-width:900px){.two{grid-template-columns:1fr}}
+  code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+  code{background:var(--panel2);padding:1px 6px;border-radius:5px}
+  .muted{color:var(--mut)}
+  /* diagram */
+  svg{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .node rect{fill:var(--panel2);stroke:var(--line);stroke-width:1.5;rx:10;cursor:pointer;transition:.15s}
+  .node:hover rect,.node.sel rect{stroke:var(--acc);fill:#262b42}
+  .node text{fill:var(--txt);font-size:16px;pointer-events:none}
+  .node .sub{fill:var(--mut);font-size:12.5px}
+  .edge{stroke:#5a6188;stroke-width:1.8;fill:none;marker-end:url(#arr)}
+  .edge.hl{stroke:var(--acc);stroke-width:2.4;marker-end:url(#arrhl)}
+  .edge.dim{opacity:.18}
+  .legend span{display:inline-block;margin-right:14px;font-size:12px;color:var(--mut)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  /* pipeline */
+  .steps{display:flex;flex-direction:column;gap:8px}
+  .step{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;background:var(--panel);
+        border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;color:inherit;font:inherit;width:100%}
+  .step:hover,.step.sel{border-color:var(--acc);background:#1d2133}
+  .step .n{width:30px;height:30px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-weight:700}
+  .step b{display:block}
+  .tag{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+  .tag.ok{color:var(--ok);border-color:#1f6b4b;background:#12281f}
+  .tag.bad{color:var(--bad);border-color:#7a2b37;background:#2a1519}
+  .tag.act{color:var(--blue);border-color:#2b4a7a;background:#14213a}
+  .detail h3{margin:0 0 6px}
+  .detail ul{margin:8px 0 0 18px;padding:0}
+  /* statuses */
+  .chips{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+  .chip{background:var(--panel);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:5px 14px;cursor:pointer;font:inherit}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  tr.hot td{background:#1d2133}
+  .lane{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:0 0 18px}
+  .lane div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:12px;color:var(--mut)}
+  .lane div.on{border-color:var(--acc);color:#fff}
+  /* gallery */
+  .tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .shot{width:100%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:20;cursor:zoom-out;padding:20px}
+  #lightbox.on{display:grid}
+  #lightbox img{max-width:96vw;max-height:94vh;border-radius:8px}
+  /* next steps */
+  .item{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+  .item>button{all:unset;display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;width:100%;padding:12px 16px;cursor:pointer;box-sizing:border-box}
+  .item .body{display:none;padding:0 16px 14px;color:var(--mut)}
+  .item.open .body{display:block}
+  .item.open>button{color:#fff}
+  .item .body b{color:var(--txt)}
+  .item .body ul{margin:6px 0 0 18px;padding:0}
+  .sw{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .btn{display:inline-block;background:var(--acc);color:#fff;text-decoration:none;padding:9px 16px;border-radius:9px;font-weight:600}
+  .ref{border-left:4px solid var(--acc);margin:0 0 18px;position:relative}
+  .ref dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:10px 0}
+  .ref dt{color:var(--mut)} .ref dd{margin:0}
+  pre.sql{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 0;overflow:auto;position:relative}
+  .copy{position:absolute;right:30px;bottom:28px;padding:3px 12px;font-size:12px}
+  .thumbs{display:flex;flex-direction:column;gap:14px}
+  .thumbs figure{margin:0}
+  .thumbs figcaption{color:var(--mut);font-size:13px;margin:6px 2px 0}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ICDA <span class="muted" style="font-weight:400">· document analysis</span></h1>
+  <p>An n8n pipeline that ingests PDF, DOCX and TXT files, reads and analyses them with AI, stores everything in PostgreSQL and Qdrant, syncs a summary to Google Sheets, emails a notification and shows progress in a live dashboard.</p>
+</header>
+<nav id="nav"></nav>
+<main>
+
+<!-- 1 ARCHITECTURE -->
+<section id="arch">
+  <h2>High-level design</h2>
+  <p class="lead">Click a component to see what it does. Its connections light up.</p>
+  <div class="row two">
+    <div>
+      <svg id="diagram" viewBox="0 0 1000 620" role="img" aria-label="ICDA architecture diagram">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4a5070"/></marker>
+          <marker id="arrhl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#7c6cff"/></marker>
+        </defs>
+        <g id="edges"></g><g id="nodes"></g>
+      </svg>
+      <p class="legend" style="margin-top:10px">
+        <span><i class="dot" style="background:#7c6cff"></i>selected connections</span>
+        <span>All services run in one Docker Compose project (<code>n8n-icda-bundled</code>).</span>
+      </p>
+    </div>
+    <div class="card detail" id="archDetail"></div>
+  </div>
+</section>
+
+<!-- 2 PIPELINE -->
+<section id="pipe">
+  <h2>Document processing pipeline</h2>
+  <p class="lead">Workflow <code>ICDA222</code> finds files; <code>ICDA222_SUB</code> processes one document at a time, so a failure never stops the others. Click a step.</p>
+  <div class="row two">
+    <div class="steps" id="steps"></div>
+    <div class="card detail" id="pipeDetail"></div>
+  </div>
+  <h3 style="margin-top:24px">Gemini rate limit and exponential backoff</h3>
+  <p class="lead">The two Gemini calls in <code>ICDA222_SUB</code> (<code>GetImageDesc</code> and <code>AI_Analysis</code>) target <b>at most 3 requests per minute</b>. Each node sends one request every 20 seconds (HTTP Request batching: batch size 1, interval 20000 ms). When a call fails, its error output goes through <code>Backoff_Calc</code> (<code>AI_Backoff_Calc</code>), <code>Retries_Left?</code> and <code>Backoff_Wait</code> (<code>AI_Backoff_Wait</code>), which wait and call the node again. After 3 failed retries the call falls back to <b>Gemini 3.1 Flash-Lite</b> (<code>Gemini_Fallback_ImageDesc</code> and <code>Gemini_Fallback_Analysis</code>: the same request with model <code>gemini-3.1-flash-lite</code> and the same Header Auth credential). Only if the fallback call also fails does the document go to <code>IMG_UNDERSTANDING_FAILED</code> or <code>AI_ANALYSIS_FAILED</code>.</p>
+  <p class="muted" style="margin-bottom:12px"><b>Why Gemini 3.1 Flash-Lite as the fallback?</b> Gemini quotas are counted <b>per model</b>, so a second model has its own requests-per-day bucket and keeps working when the main model (<code>gemini-3-flash-preview</code>) hits its daily limit (HTTP 429). Flash-Lite is also the lighter, cheaper model and its free-tier allowance is much higher: the main model allowed only about 20 requests per day in a real run, while a Google AI Developers Forum post reports about 500 per day for 3.1 Flash-Lite, roughly 20 to 25 times more. That 500 figure is one user's account view, not an official number, and free-tier limits change without notice, so check the current values in Google AI Studio. The trade-off is lower quality on charts and complex pages. It uses the same API key, so a key-wide or project-wide quota problem would affect it too.</p>
+  <div class="card" style="padding:0;overflow:auto"><table>
+    <thead><tr><th>Retry</th><th>Wait before it</th><th>Time since first failure</th></tr></thead>
+    <tbody>
+      <tr><td>1st</td><td>20 s</td><td>20 s</td></tr>
+      <tr><td>2nd</td><td>40 s</td><td>60 s</td></tr>
+      <tr><td>3rd</td><td>80 s</td><td>140 s</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted" style="margin-top:12px">Wait = 20 × 2<sup>(retry − 1)</sup> seconds. The first call is not delayed by the backoff. If the 3rd retry also fails, the Flash-Lite fallback runs (after about 2 min 20 s in total); if that fails too, the item goes to the failure status. The limit is a target, not a guarantee: a retry can overlap with the next image's request, and the two nodes pace themselves separately.</p>
+</section>
+
+<!-- 3 STATUSES -->
+<section id="stat">
+  <h2>Pipeline statuses</h2>
+  <p class="lead">Every document has one <code>processing_status</code> in <code>icda.document</code>, enforced by a CHECK constraint. Each risky step has a success status and a <code>*_FAILED</code> twin.</p>
+  <div class="card ref">
+    <b>Where it is stored</b>
+    <dl>
+      <dt>Database</dt><dd><code>n8n</code> (PostgreSQL, <code>localhost:5432</code>, user <code>n8n</code>)</dd>
+      <dt>Table</dt><dd><code>icda.document</code></dd>
+      <dt>Column</dt><dd><code>processing_status</code>, <code>VARCHAR(40)</code></dd>
+      <dt>Constraint</dt><dd><code>document_processing_status_check</code>: only the 15 values below are accepted (defined in <code>db/init/001_icda_schema.sql</code>)</dd>
+      <dt>Written by</dt><dd>the <code>Postgres</code> nodes of workflows <code>ICDA222</code> / <code>ICDA222_SUB</code></dd>
+      <dt>Read by</dt><dd><code>GET /app/kb-dashboard/documents</code> (returned as <code>processing_status</code>), which drives the dashboard</dd>
+    </dl>
+    <pre class="sql" id="sql">SELECT id, name, processing_status
+FROM icda.document
+ORDER BY id;</pre>
+    <button class="chip copy" id="copySql" type="button">Copy query</button>
+  </div>
+  <div class="lane" id="lane"></div>
+  <div class="chips" id="chips"></div>
+  <div class="card" style="padding:0;overflow:auto"><table>
+    <thead><tr><th>Value of <code>processing_status</code></th><th>Stage</th><th>Outcome</th><th>Written when</th></tr></thead>
+    <tbody id="statBody"></tbody>
+  </table></div>
+  <p class="muted" style="margin-top:12px">A document is <b>removable</b> (bin icon in the dashboard) only when it is <code>NOTIFIED</code> or ends in <code>_FAILED</code>. Failed documents are not retried today; see "Shortcomings".</p>
+</section>
+
+<!-- 4 API -->
+<section id="api">
+  <h2>Metadata BFF API</h2>
+  <p class="lead">A FastAPI service in front of the database and Qdrant. Used by the n8n workflows and by the dashboard.</p>
+  <div class="card sw" style="margin-bottom:16px">
+    <a class="btn" href="http://localhost:8000/docs" target="_blank" rel="noopener">Open Swagger UI</a>
+    <div><code>http://localhost:8000/docs</code><br><span class="muted">OpenAPI JSON: <a href="http://localhost:8000/openapi.json" target="_blank" rel="noopener">http://localhost:8000/openapi.json</a> (needs the stack running)</span></div>
+  </div>
+  <div class="card" style="padding:0;overflow:auto"><table>
+    <thead><tr><th>Method</th><th>Path</th><th>Tag</th><th>Used by</th></tr></thead>
+    <tbody id="apiBody"></tbody>
+  </table></div>
+</section>
+
+<!-- 5 DASHBOARD -->
+<section id="dash">
+  <h2>kb-dashboard UI</h2>
+  <p class="lead">A React single-page app served by nginx on <a href="http://localhost:3000" target="_blank" rel="noopener">localhost:3000</a>. It polls the API every second, so statuses move live. Click an image to enlarge it.</p>
+  <div class="tabs2" id="shotTabs"></div>
+  <div class="row two">
+    <div class="thumbs" id="shotImgs"></div>
+    <div class="card detail" id="shotText"></div>
+  </div>
+</section>
+
+<!-- 6 NEXT -->
+<section id="next">
+  <h2>Shortcomings and next steps</h2>
+  <p class="lead">What is not good enough yet, and what to do about it. Filter by area and open an item for details.</p>
+  <div class="chips" id="nextChips"></div>
+  <div id="nextList"></div>
+</section>
+
+</main>
+<div id="lightbox"><img alt=""></div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s), esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ---------- navigation ---------- */
+const TABS=[['arch','Design'],['pipe','Pipeline'],['stat','Statuses'],['api','API / Swagger'],['dash','Dashboard UI'],['next','Next steps']];
+const nav=$('#nav');
+TABS.forEach(([id,label])=>{const b=document.createElement('button');b.textContent=label;b.dataset.id=id;b.onclick=()=>show(id);nav.append(b)});
+function show(id){
+  TABS.forEach(([t])=>$('#'+t).classList.toggle('on',t===id));
+  [...nav.children].forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  history.replaceState(null,'','#'+id);
+}
+
+/* ---------- architecture ---------- */
+const N={
+  docs:{x:20,y:230,w:200,h:76,t:'Incoming documents',s:'files/incoming_docs/',d:'Host folder watched by the pipeline. PDF, DOCX and TXT files dropped here (or uploaded from the dashboard) are picked up automatically. It is mounted into n8n, the BFF (read-write) and the dashboard (read-only, for "Open document").'},
+  n8n:{x:300,y:220,w:230,h:100,t:'n8n',s:'ICDA222 → ICDA222_SUB · :5678',d:'The orchestrator. ICDA222 runs every 30 s: lists the folder, reads and hashes only files not yet in the database, inserts rows and calls ICDA222_SUB once per document. ICDA222_SUB parses the file, reads images, analyses, enriches, syncs to Sheets, emails and embeds the text. Credentials are created from .env at every start.'},
+  pg:{x:570,y:30,w:200,h:76,t:'PostgreSQL',s:'schema icda · :5432',d:'System of record. Table document (text, hash, processing_status, ai_response, metadata_enrichment) and image (base64 + image_understanding). Initialised by the one-shot icda-db-init service.'},
+  bff:{x:300,y:430,w:230,h:90,t:'Metadata BFF',s:'FastAPI · :8000 · /docs',d:'API under /app: health, the dashboard read endpoints, kb-manage (upload and remove) and the n8n-facing /doc-ingestion endpoints (enrich, cloud-entity-gen). Calls OpenAI for enrichment.'},
+  qd:{x:620,y:480,w:230,h:84,t:'Qdrant',s:'collection ICDA_RAG · :6333',d:'Vector store. 3072-dimension cosine vectors made by Gemini gemini-embedding-001, one point per text chunk with the document name in the payload. Created by the one-shot qdrant-init.'},
+  dash:{x:20,y:430,w:210,h:90,t:'kb-dashboard',s:'React + nginx · :3000',d:'Live view of the pipeline. nginx serves the app and proxies /api to the BFF, /qdrant to Qdrant and /files to the document folder.'},
+  gem:{x:800,y:30,w:180,h:76,t:'Gemini API',s:'vision · analysis · embeddings',d:'Google Gemini. Reads chart images, produces the structured analysis (summary, classification, sentiment, entities, action items) and the embeddings. Free-tier quota applies (HTTP 429 when exceeded). Calls are throttled to 3 per minute and retried with exponential backoff; Gemini 3.1 Flash-Lite is the fallback when retries run out.'},
+  oai:{x:800,y:350,w:180,h:76,t:'OpenAI',s:'metadata enrichment',d:'Called by the BFF endpoint /app/doc-ingestion/enrich to enrich the document metadata. Needs OPENAI_API_KEY.'},
+  sh:{x:800,y:140,w:180,h:76,t:'Google Sheets',s:'ICDA_CLOUD_DB / ICDA_DB',d:'A sheet that receives one row per processed document, including a TIMESTAMP. Located by ICDA_CLOUD_DB_URL in .env; the sheet itself lives in your Google Drive.'},
+  gm:{x:800,y:245,w:180,h:76,t:'Gmail',s:'notification email',d:'Sends the completion notification to NOTIFICATION_EMAIL from the Google account you sign in with.'}
+};
+const E=[['docs','n8n','reads files'],['n8n','pg','status + data'],['n8n','bff','enrich, cloud data'],['bff','oai','enrich'],['n8n','gem','vision, analysis, embeddings'],
+         ['n8n','qd','insert vectors'],['n8n','sh','append row'],['n8n','gm','notify'],['dash','bff','/api polling, kb-manage'],['dash','qd','/qdrant (vectors)',[480,600]],
+         ['bff','pg','read / write',[640,300]],['bff','docs','save / delete files'],['bff','qd','chunks, delete']];
+function rectEdge(a,b){ // point on rect a toward the center of b (b may be a point)
+  const ac={x:a.x+a.w/2,y:a.y+a.h/2},bc=b.w?{x:b.x+b.w/2,y:b.y+b.h/2}:b;
+  const dx=bc.x-ac.x,dy=bc.y-ac.y,sx=dx?(a.w/2)/Math.abs(dx):1e9,sy=dy?(a.h/2)/Math.abs(dy):1e9,k=Math.min(sx,sy);
+  return {x:ac.x+dx*k,y:ac.y+dy*k};
+}
+const ns='http://www.w3.org/2000/svg',mk=(n,a={})=>{const e=document.createElementNS(ns,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const edgeEls=[];
+E.forEach(([a,b,l,c])=>{let ln;
+  if(c){const cp={x:c[0],y:c[1]},p=rectEdge(N[a],cp),q=rectEdge(N[b],cp);ln=mk('path',{d:`M${p.x},${p.y} Q${c[0]},${c[1]} ${q.x},${q.y}`,class:'edge'})}
+  else{const p=rectEdge(N[a],N[b]),q=rectEdge(N[b],N[a]);ln=mk('line',{x1:p.x,y1:p.y,x2:q.x,y2:q.y,class:'edge'})}
+  const t=mk('title');t.textContent=l;ln.append(t);$('#edges').append(ln);edgeEls.push([a,b,ln,l])});
+const nodeEls={};
+Object.entries(N).forEach(([id,n])=>{const g=mk('g',{class:'node',tabindex:0});g.append(mk('rect',{x:n.x,y:n.y,width:n.w,height:n.h}));
+  const t1=mk('text',{x:n.x+12,y:n.y+n.h/2-5,'font-weight':'600'});t1.textContent=n.t;
+  const t2=mk('text',{x:n.x+12,y:n.y+n.h/2+16,class:'sub'});t2.textContent=n.s;g.append(t1,t2);
+  g.onclick=()=>pick(id);g.onkeydown=e=>{if(e.key==='Enter')pick(id)};$('#nodes').append(g);nodeEls[id]=g});
+function pick(id){
+  Object.entries(nodeEls).forEach(([k,g])=>g.classList.toggle('sel',k===id));
+  const rel=[];edgeEls.forEach(([a,b,ln,l])=>{const on=a===id||b===id;ln.classList.toggle('hl',on);ln.classList.toggle('dim',!on);if(on)rel.push(a===id?`→ ${N[b].t}: ${l}`:`← ${N[a].t}: ${l}`)});
+  $('#archDetail').innerHTML=`<h3>${esc(N[id].t)}</h3><div class="muted mono">${esc(N[id].s)}</div><p>${esc(N[id].d)}</p><b>Connections</b><ul>${rel.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`;
+}
+pick('n8n');
+
+/* ---------- pipeline ---------- */
+const STEPS=[
+ {t:'Find new files',w:'ICDA222',ok:'',bad:'',d:'A schedule trigger fires every 30 seconds. <code>List_Files</code> lists <code>/files/incoming_docs</code> (name and modified time only, no file contents). <code>Names_To_Json</code> skips files modified in the last 5 seconds (they may still be copying), and <code>Filter_New_Names</code> keeps only names the database does not know yet, plus dashboard uploads that are not claimed yet. If nothing is left the run ends there; otherwise <code>Read_Files</code> reads just those files.',x:['Only PDF, DOCX and TXT are supported.','Idle runs cost one directory listing and one indexed query: no file is read or hashed.']},
+ {t:'Hash and register',w:'ICDA222',ok:'INITIATED',bad:'',d:'Each new file gets a SHA-256 hash. <code>Insert_Documents</code> inserts an INITIATED row, skipping names or hashes already known (so a file is processed once). It also claims rows pre-created by a dashboard upload (processed_at set), so those are processed exactly once too.',x:['Unique on name and on file_hash.','No new rows means the run ends with "No New Documents".']},
+ {t:'Process each document',w:'ICDA222',ok:'',bad:'',d:'<code>Process_Document</code> calls the sub-workflow <code>ICDA222_SUB</code> once per new document. Failures stay inside that document\'s run.',x:[]},
+ {t:'Parse text and images',w:'ICDA222_SUB',ok:'TEXT_EXTRACTED',bad:'PARSE_FAILED',d:'<code>CallScript</code> runs <code>parse_file.py</code> (PyMuPDF / python-docx). It outputs the text (tables as ASCII) and, for PDFs, the distinct embedded images in base64. The text is saved to the row and the images to <code>icda.image</code>.',x:['Tables are rendered as ASCII inside the text.']},
+ {t:'Read the images (vision)',w:'ICDA222_SUB',ok:'IMG_UNDERSTANDING_SUCCESS',bad:'IMG_UNDERSTANDING_FAILED',d:'Documents with images go through <code>GetImageDesc</code>: Gemini describes each chart or page and the text is saved to <code>image.image_understanding</code>. Documents without images skip this step and merge back in.',x:['Runs once per image.','One request every 20 s (3 per minute); failed calls retry after 20, 40 and 80 s, then fall back to Gemini 3.1 Flash-Lite.']},
+ {t:'AI analysis',w:'ICDA222_SUB',ok:'AI_ANALYSIS_DONE',bad:'AI_ANALYSIS_FAILED',d:'<code>AI_Analysis</code> sends the text plus the image descriptions to Gemini and receives structured JSON: summary, classification, sentiment, entities, action items, confidence. Saved to <code>ai_response</code>.',x:['Most likely step to hit the Gemini free-tier quota (HTTP 429).','Failed calls retry with exponential backoff: 20, 40 and 80 s, then fall back to Gemini 3.1 Flash-Lite.']},
+ {t:'Enrich metadata',w:'ICDA222_SUB',ok:'ENRICHED',bad:'ENRICHMENT_FAILED',d:'<code>POST /app/doc-ingestion/enrich</code> on the BFF (backed by OpenAI) returns enriched metadata, stored in <code>metadata_enrichment</code>.',x:['Returns 503 when OPENAI_API_KEY is not set.']},
+ {t:'Prepare the cloud row',w:'ICDA222_SUB',ok:'CLOUD_DATA_READY',bad:'CLOUD_DATA_FAILED',d:'<code>POST /app/doc-ingestion/cloud-entity-gen</code> builds the entity data; <code>Map_Cloud_Data</code> maps it to the sheet columns.',x:[]},
+ {t:'Append to Google Sheets',w:'ICDA222_SUB',ok:'CLOUD_SYNCED',bad:'CLOUD_SYNC_FAILED',d:'<code>Append_To_ICDA_CLOUD_DB</code> adds or updates a row in tab ICDA_DB, matched on DOC_UUID, including a TIMESTAMP.',x:['Needs the Google Sheets credential signed in.']},
+ {t:'Send the email',w:'ICDA222_SUB',ok:'NOTIFIED',bad:'NOTIFICATION_FAILED',d:'<code>Gmail_ICDA_Notification</code> mails the summary to <code>NOTIFICATION_EMAIL</code>. NOTIFIED is the final, "Complete" status in the dashboard.',x:[]},
+ {t:'Embed into Qdrant',w:'ICDA222_SUB',ok:'(no status)',bad:'(no status)',d:'<code>Qdrant_Insert_Document</code> chunks the text (Document_Loader), embeds it with Gemini (<code>Embeddings_Gemini</code>) and writes the points into <code>ICDA_RAG</code>.',x:['Runs after NOTIFIED and writes no status, so a failure here is invisible in the dashboard.']}
+];
+STEPS.forEach((s,i)=>{const b=document.createElement('button');b.className='step';
+  b.innerHTML=`<span class="n">${i+1}</span><span><b>${esc(s.t)}</b><span class="muted" style="font-size:12px">${esc(s.w)}</span></span><span>${s.ok?`<span class="tag ok">${esc(s.ok)}</span>`:''}</span>`;
+  b.onclick=()=>pickStep(i);$('#steps').append(b)});
+function pickStep(i){const s=STEPS[i];[...$('#steps').children].forEach((c,k)=>c.classList.toggle('sel',k===i));
+  $('#pipeDetail').innerHTML=`<h3>${i+1}. ${esc(s.t)}</h3><div class="muted">Workflow ${esc(s.w)}</div><p>${s.d}</p>
+   ${s.ok?`<p><span class="tag ok">on success: ${esc(s.ok)}</span> ${s.bad?`<span class="tag bad">on error: ${esc(s.bad)}</span>`:''}</p>`:''}
+   ${s.bad?'<p class="muted">The error output of the node writes the failed status and ends that document\'s run.</p>':''}
+   ${s.x.length?`<ul>${s.x.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}`}
+pickStep(0);
+
+/* ---------- statuses ---------- */
+const STAGES=['Received','Text extracted','Images read','Analysed','Enriched','Synced','Notified'];
+const ST=[
+ ['INITIATED',0,'active','Row inserted by ICDA222, or created by a dashboard upload.'],
+ ['TEXT_EXTRACTED',1,'active','parse_file.py succeeded; text and images saved.'],
+ ['PARSE_FAILED',1,'failed','The parse script failed.'],
+ ['IMG_UNDERSTANDING_SUCCESS',2,'active','Gemini described the images.'],
+ ['IMG_UNDERSTANDING_FAILED',2,'failed','The image call failed.'],
+ ['AI_ANALYSIS_DONE',3,'active','Structured analysis saved.'],
+ ['AI_ANALYSIS_FAILED',3,'failed','The analysis call failed (for example Gemini quota).'],
+ ['ENRICHED',4,'active','BFF enrichment saved.'],
+ ['ENRICHMENT_FAILED',4,'failed','The enrich endpoint failed.'],
+ ['CLOUD_DATA_READY',5,'active','Sheet row prepared.'],
+ ['CLOUD_DATA_FAILED',5,'failed','Preparing the sheet row failed.'],
+ ['CLOUD_SYNCED',5,'active','Row appended to Google Sheets.'],
+ ['CLOUD_SYNC_FAILED',5,'failed','Google Sheets append failed.'],
+ ['NOTIFIED',6,'done','Email sent. Final success state ("Complete").'],
+ ['NOTIFICATION_FAILED',6,'failed','The email step failed.']];
+let filt='all',hotStage=null;
+$('#lane').innerHTML=STAGES.map((s,i)=>`<div data-i="${i}">${i+1}. ${s}</div>`).join('');
+[...$('#lane').children].forEach(d=>d.onclick=()=>{hotStage=hotStage==d.dataset.i?null:+d.dataset.i;drawStat()});
+const chips=[['all','All'],['active','In progress'],['done','Complete'],['failed','Failed']];
+$('#chips').innerHTML=chips.map(([k,l])=>`<button class="chip" data-k="${k}">${l}</button>`).join('');
+[...$('#chips').children].forEach(c=>c.onclick=()=>{filt=c.dataset.k;drawStat()});
+function drawStat(){
+  [...$('#chips').children].forEach(c=>c.classList.toggle('on',c.dataset.k===filt));
+  [...$('#lane').children].forEach(d=>d.classList.toggle('on',+d.dataset.i===hotStage));
+  const tag={active:'act',done:'ok',failed:'bad'},lab={active:'in progress',done:'complete',failed:'failed'};
+  $('#statBody').innerHTML=ST.filter(r=>(filt==='all'||r[2]===filt)).map(r=>`<tr class="${r[1]===hotStage?'hot':''}"><td class="mono">${r[0]}</td><td>${r[1]+1}. ${STAGES[r[1]]}</td><td><span class="tag ${tag[r[2]]}">${lab[r[2]]}</span></td><td>${esc(r[3])}</td></tr>`).join('');
+}
+drawStat();
+
+$('#copySql').onclick=e=>{navigator.clipboard&&navigator.clipboard.writeText($('#sql').textContent).then(()=>{e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy query',1500)})};
+/* ---------- API ---------- */
+const API=[['GET','/app/health','/app','Health check; returns {"status":"ok"}','compose / scripts'],
+ ['GET','/app/kb-dashboard/categories','/app/kb-dashboard','Name, type and hash of each document','dashboard'],
+ ['GET','/app/kb-dashboard/documents','/app/kb-dashboard','Status, image count, AI response, enrichment per document (polled every second)','dashboard'],
+ ['POST','/app/kb-dashboard/text','/app/kb-dashboard','Extracted text and id for a document name','dashboard'],
+ ['GET','/app/kb-dashboard/embeddings/{id}','/app/kb-dashboard','Qdrant chunks of a document','dashboard'],
+ ['POST','/app/kb-dashboard/sensitivity','/app/kb-dashboard','Sensitivity classification','dashboard'],
+ ['POST','/app/kb-dashboard/kb-manage','/app/kb-dashboard','JSON {"action":"remove","id"} removes a finished document; multipart action=add uploads files','dashboard'],
+ ['POST','/app/doc-ingestion/enrich','/app/doc-ingestion','Metadata enrichment (OpenAI)','n8n ICDA222_SUB'],
+ ['POST','/app/doc-ingestion/cloud-entity-gen','/app/doc-ingestion','Builds the entity data for the sheet row','n8n ICDA222_SUB']];
+$('#apiBody').innerHTML=API.map(r=>`<tr><td><span class="tag ${r[0]==='GET'?'act':'ok'}">${r[0]}</span></td><td class="mono">${r[1]}</td><td class="mono muted">${r[2]}</td><td>${esc(r[3])}<br><span class="muted" style="font-size:12px">used by ${r[4]}</span></td></tr>`).join('');
+
+/* ---------- dashboard gallery ---------- */
+const SHOTS=[
+ {k:'Dashboard',imgs:[['images/dashboard.png','Dashboard tab']],h:'Dashboard',p:'Totals at a glance.',l:['Four counters: documents processed, succeeded, failed and in the pipeline now','Outcome donut with the success rate and a count per failure type','Recent failures list with a link to all documents']},
+ {k:'Documents',imgs:[['images/documents.png','Documents tab: one ribbon per document'],['images/doc-chunks.png','An opened ribbon: summary, keywords, entities, then the Embeddings group with the chunks']],h:'Documents',p:'The document list with progress and the AI results.',l:['One ribbon per document with a seven-segment progress bar, one segment per pipeline stage (red marks the stage that failed)','Filter chips: All, Succeeded, Failed, In progress','Tags from the AI analysis: classification, category and sentiment','Open a ribbon to see the summary, keywords, named entities (people, organizations, dates, amounts), the Embeddings group and the extracted text','See "Chunks and vectors" for the Embeddings group']},
+ {k:'Chunks and vectors',imgs:[['images/doc-chunks.png','Embeddings group: the chunk count and the Qdrant point id of each chunk'],['images/chunk-view.png','View chunk: the text of the chunk as stored in Qdrant'],['images/vector-view.png','View vector: the embedding itself, with a Copy vector button']],h:'Chunks and vectors (Qdrant)',p:'Inspect exactly what was stored in the vector database for a document. Found in the Documents tab, inside an opened ribbon, under "Embeddings".',l:['Embeddings shows how many chunks the document was split into and the Qdrant point id of each (read through GET /app/kb-dashboard/embeddings/{id})','View chunk opens the chunk text, the part of the document that was embedded','View vector opens the embedding vector (3072 numbers) for that chunk, with the collection name, dimension and distance metric (ICDA_RAG, 3072 dimensions, Cosine), and a Copy vector button','The vector is fetched by the browser from Qdrant through the nginx /qdrant proxy','Only documents that went through the whole pipeline have chunks']},
+ {k:'Knowledge base',imgs:[['images/knowledge-base.png','Knowledge base tab: upload button, eye and bin icons'],['images/kb-viewer.png','The eye icon opens a side panel with status, image count and the extracted text']],h:'Knowledge base',p:'What ICDA can search and answer from.',l:['Upload documents: pick one or more PDF, DOCX or TXT files (sent to kb-manage)','Eye icon: side panel with the status, image count and extracted text (chunks and vectors are under Documents)','Bin icon: remove a document, enabled only when it is Complete or failed, with a confirm step','Removing deletes the file, the database rows and the Qdrant chunks']},
+ {k:'Configure',imgs:[['images/configure.png','Configure tab']],h:'Configure',p:'Settings kept in the browser.',l:['Add folders, include subfolders and toggle Watching or Paused for each','The folder list is stored in the browser (localStorage) and shows sample data; it is a mock-up and does not change what the server reads','The pipeline always reads files/incoming_docs']}];
+$('#shotTabs').innerHTML=SHOTS.map((s,i)=>`<button class="chip" data-i="${i}">${s.k}</button>`).join('');
+[...$('#shotTabs').children].forEach(c=>c.onclick=()=>pickShot(+c.dataset.i));
+function pickShot(i){const s=SHOTS[i];[...$('#shotTabs').children].forEach((c,k)=>c.classList.toggle('on',k===i));
+  $('#shotImgs').innerHTML=s.imgs.map(([src,cap])=>`<figure><img class="shot" src="${src}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join('');
+  [...document.querySelectorAll('#shotImgs img')].forEach(im=>im.onclick=()=>{$('#lightbox img').src=im.src;$('#lightbox').classList.add('on')});
+  $('#shotText').innerHTML=`<h3>${s.h}</h3><p>${esc(s.p)}</p><ul>${s.l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`}
+$('#lightbox').onclick=()=>$('#lightbox').classList.remove('on');
+document.onkeydown=e=>{if(e.key==='Escape')$('#lightbox').classList.remove('on')};
+pickShot(0);
+
+/* ---------- next steps ---------- */
+const NEXT=[
+ {a:'Reliability',t:'Retry logic with a dead-letter queue',p:'High',e:'Medium',
+  b:`<b>Today:</b> a failed document is final. The file-hash duplicate check stops it being picked up again. The Gemini image and analysis calls already retry with exponential backoff (20, 40, 80 s) and fall back to Gemini 3.1 Flash-Lite, but a document that still fails is marked failed for good.<ul>
+   <li>Add <code>attempts</code>, <code>last_error</code> and <code>next_retry_at</code> columns, and extend the exponential backoff (today only on the Gemini calls) to the BFF and Google nodes.</li>
+   <li>After N attempts move the document to a dead-letter table <code>icda.document_dlq</code> (or a DLQ status) with the error text and the failing step.</li>
+   <li>A scheduled "retry" workflow re-queues eligible rows from the step that failed, not from the beginning.</li>
+   <li>Dashboard: show the error, add a Retry button and a DLQ view.</li></ul>`},
+ {a:'Cost / performance',t:'Reduce the Qdrant vector dimension',p:'Medium',e:'Low',
+  b:`<b>Today:</b> 3072-dimension vectors (gemini-embedding-001 default).<ul>
+   <li>The model supports <code>outputDimensionality</code> (for example 768 or 1536) with little quality loss, which cuts storage and search cost by 2 to 4 times.</li>
+   <li>Optionally enable scalar quantization on the collection.</li>
+   <li>A collection's size cannot change: edit <code>qdrant/init/ICDA_RAG.json</code>, drop the collection and re-embed all documents.</li></ul>`},
+ {a:'Reliability',t:'Handle API rate limits and quota',p:'High',e:'Low',
+  b:`The Gemini free tier allows 20 requests per day per model and returned 429 in a real run. Done so far: the two Gemini calls send one request every 20 s, retry with backoff and fall back to Gemini 3.1 Flash-Lite. Still open: the limit is not shared between the two nodes, limit concurrency of Process_Document, queue documents, and switch to a billed key or a lighter model for the image step.`},
+ {a:'Observability',t:'A status for the Qdrant step',p:'High',e:'Low',
+  b:`Embedding runs after NOTIFIED and writes no status, so a failed or missing embedding looks like success. Add <code>EMBEDDED</code> and <code>EMBEDDING_FAILED</code> (extend the CHECK constraint, the dashboard stage list and the retry logic). Also add an error output to Qdrant_Insert_Document.`},
+ {a:'Observability',t:'Store errors, timing and an audit trail',p:'Medium',e:'Medium',
+  b:`Keep a per-step history table (document id, step, started, finished, outcome, error). It feeds the dashboard timeline, per-step duration charts, and alerting through an n8n error workflow (email or chat) when failures cross a threshold.`},
+ {a:'Security',t:'Authentication and secret handling',p:'High',e:'Medium',
+  b:`<ul><li>The BFF, Qdrant, n8n and Postgres ports are open without auth; put the BFF behind an API key or OAuth and bind the others to localhost.</li>
+   <li><code>N8N_BLOCK_ENV_ACCESS_IN_NODE=false</code> lets any workflow expression read every container variable, API keys included. Replace the <code>$env</code> reads with n8n variables or credentials.</li>
+   <li>Use a Google service account or a published OAuth app so nobody has to click "Sign in with Google" after every deploy.</li></ul>`},
+ {a:'Architecture',t:'Event-driven intake instead of polling',p:'Medium',e:'Medium',
+  b:`The pipeline lists the folder every 30 seconds (only new files are read and hashed), and the dashboard polls every second. Use a file watcher or an upload event to trigger processing, and Server-Sent Events or WebSockets for live dashboard updates.`},
+ {a:'Architecture',t:'Move images out of the database',p:'Low',e:'Medium',
+  b:`Images are stored as base64 text in Postgres, which bloats rows and backups. Store them in object storage (MinIO or S3) and keep only a reference and the Gemini description in <code>icda.image</code>.`},
+ {a:'Product',t:'Search and chat on top of the knowledge base',p:'Medium',e:'High',
+  b:`Documents are embedded but nothing queries them yet. Add a retrieval endpoint to the BFF and a "Ask the knowledge base" tab in the dashboard with sources shown next to each answer, plus hybrid search (keyword + vector) and per-document access rules.`},
+ {a:'Quality',t:'Tests, CI and workflow hygiene',p:'Medium',e:'Medium',
+  b:`<ul><li>There is no test suite: add API tests (pytest) and a smoke test that runs the sample documents end to end.</li>
+   <li>Workflow exports are noisy and contain pinned test data; normalise exports and strip pins in CI.</li>
+   <li>Workflows are imported only on the first start of a volume; add an explicit re-import command.</li>
+   <li>Documents are unique by name, so two different files with the same name collide.</li></ul>`}
+];
+const areas=['All',...new Set(NEXT.map(n=>n.a))];let area='All';
+$('#nextChips').innerHTML=areas.map(a=>`<button class="chip" data-a="${a}">${a}</button>`).join('');
+[...$('#nextChips').children].forEach(c=>c.onclick=()=>{area=c.dataset.a;drawNext()});
+const pc={High:'bad',Medium:'act',Low:''};
+function drawNext(){
+  [...$('#nextChips').children].forEach(c=>c.classList.toggle('on',c.dataset.a===area));
+  $('#nextList').innerHTML=NEXT.map((n,i)=>({n,i})).filter(({n})=>area==='All'||n.a===area).map(({n,i})=>
+   `<div class="item" id="it${i}"><button onclick="document.getElementById('it${i}').classList.toggle('open')"><span><b>${esc(n.t)}</b> <span class="muted" style="font-size:12px">· ${n.a}</span></span><span class="tag ${pc[n.p]}">priority ${n.p}</span><span class="tag">effort ${n.e}</span></button><div class="body">${n.b}</div></div>`).join('');
+}
+drawNext();
+
+show((location.hash||'#arch').slice(1) && TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):'arch');
+</script>
+</body>
+</html>

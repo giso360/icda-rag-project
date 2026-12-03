@@ -1,0 +1,16 @@
+EXPENSE REPORT
+==============
+
+Employee   : Jonathan Levin
+Department : Sales
+Period     : 1-15 September 2026
+Approver   : Hila Gold
+
+Date            Description                           Amount
+--------------  ------------------------------------  ------------
+03 Sep 2026     Flight Tel Aviv - Berlin              EUR 389.00
+03-06 Sep 2026  Hotel, 3 nights                       EUR 612.00
+05 Sep 2026     Client dinner, Lumen GmbH (4 people)  EUR 284.50
+Total                                                 EUR 1,285.50
+
+Note: the client dinner exceeds the EUR 60 per person policy limit by EUR 11.13 per person. Exception requested because the dinner closed a EUR 120,000 deal with Lumen GmbH.
