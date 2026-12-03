@@ -60,6 +60,8 @@ Credentials are created from `.env` on every start. A wiped n8n volume means rep
 ## 7. Use it
 - A few sample documents are already in `files/incoming_docs/`, so they are processed as soon as the workflow is published. To add more, drop PDF, DOCX or TXT files into `files/incoming_docs/`, or use **Upload documents** on the dashboard's Knowledge base tab.
 - Watch progress at http://localhost:3000.
+- Open the cloud Excel file (the Google Sheet whose URL you set as `ICDA_CLOUD_DB_URL` in `.env`) to see the processed documents appear in the `ICDA_DB` tab.
+- Check the email account set as `NOTIFICATION_EMAIL` in `.env` for the notification message sent for each document.
 
 | Service | URL |
 |---|---|
