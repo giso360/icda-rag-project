@@ -58,7 +58,7 @@ Without the scripts: `docker compose up -d --build`.
 Credentials are created from `.env` on every start. A wiped n8n volume means repeating step 6.
 
 ## 7. Use it
-- Drop PDF, DOCX or TXT files into `files/incoming_docs/`, or use **Upload documents** on the dashboard's Knowledge base tab.
+- A few sample documents are already in `files/incoming_docs/`, so they are processed as soon as the workflow is published. To add more, drop PDF, DOCX or TXT files into `files/incoming_docs/`, or use **Upload documents** on the dashboard's Knowledge base tab.
 - Watch progress at http://localhost:3000.
 
 | Service | URL |
