@@ -52,7 +52,8 @@ Without the scripts: `docker compose up -d --build`.
 ## 6. One-time steps in n8n (http://localhost:5678)
 1. If n8n shows a setup screen, create the owner account.
 2. Open **Credentials**. Postgres, Gemini and Qdrant are already created. Click **Sign in with Google** on **Google Sheets account** and **Gmail account**.
-3. Open the workflow **ICDA222** and publish it (it is imported unpublished; its schedule trigger runs every 30 seconds).
+3. First open the sub-workflow **ICDA222_SUB** and publish it. **ICDA222** calls it for every document, so it must be published before the main workflow.
+4. Open the workflow **ICDA222** and publish it (it is imported unpublished; its schedule trigger runs every 30 seconds).
 
 Credentials are created from `.env` on every start. A wiped n8n volume means repeating step 6.
 
